@@ -134,9 +134,9 @@ static inline int IS_ERR(const void *ptr) { return (unsigned long)ptr >= (unsign
 #define APK_MAX_TAGS		16	/* see solver; unsigned short */
 #define APK_CACHE_CSUM_BYTES	4
 
-static inline size_t apk_calc_installed_size(size_t size)
+static inline uint64_t apk_calc_installed_size(uint64_t size)
 {
-	const size_t bsize = 4 * 1024;
+	const uint64_t bsize = 4 * 1024;
 
 	return (size + bsize - 1) & ~(bsize - 1);
 }
