@@ -1834,7 +1834,10 @@ static int setup_cache(struct apk_database *db)
 {
 	db->cache_dir = db->ctx->cache_dir;
 	db->cache_fd = openat(db->root_fd, db->cache_dir, O_DIRECTORY | O_RDONLY | O_CLOEXEC);
-	if (db->cache_fd >= 0) return remount_cache_rw(db);
+	if (db->cache_fd >= 0) {
+		db->ctx->cache_packages = 1;
+		return remount_cache_rw(db);
+	}
 	if (db->ctx->cache_dir_set || errno != ENOENT) return -errno;
 
 	// The default cache does not exists, fallback to static cache directory
@@ -2384,7 +2387,7 @@ int apk_db_run_script(struct apk_database *db, int fd, char **argv)
 
 int apk_db_cache_active(struct apk_database *db)
 {
-	return db->cache_fd > 0 && db->cache_dir != apk_static_cache_dir;
+	return db->cache_fd > 0 && db->ctx->cache_packages;
 }
 
 struct foreach_cache_item_ctx {
