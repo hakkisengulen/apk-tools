@@ -110,6 +110,7 @@ build-static:
         - s390x
         - ppc64le
         - riscv64
+        - loongarch64
   artifacts:
     paths:
       - src/apk.static-*
@@ -153,6 +154,8 @@ make-release:
           url: $PACKAGE_ENDPOINT/$CI_COMMIT_TAG/ppc64le/apk.static
         - name: apk.static (riscv64)
           url: $PACKAGE_ENDPOINT/$CI_COMMIT_TAG/riscv64/apk.static
+        - name: apk.static (loongarch64)
+          url: $PACKAGE_ENDPOINT/$CI_COMMIT_TAG/loongarch64/apk.static
   rules:
     - if: $CI_COMMIT_TAG
   tags:
