@@ -41,6 +41,7 @@ struct apk_serializer *_apk_serializer_init(const struct apk_serializer_ops *ops
 #define apk_serializer_init_alloca(ops, os) _apk_serializer_init(ops, os, (ops)->context_size < 1024 ? alloca((ops)->context_size) : NULL)
 void apk_serializer_cleanup(struct apk_serializer *ser);
 
+void apk_ser_write_double_quoted(struct apk_serializer *ser, apk_blob_t val);
 static inline int apk_ser_start_schema(struct apk_serializer *ser, uint32_t schema_id) { return ser->ops->start_object(ser, schema_id); }
 static inline int apk_ser_start_object(struct apk_serializer *ser) { return ser->ops->start_object(ser, 0); }
 static inline int apk_ser_start_array(struct apk_serializer *ser, unsigned int num) { return ser->ops->start_array(ser, num); }

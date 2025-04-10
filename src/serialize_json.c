@@ -93,32 +93,10 @@ static int ser_json_key(struct apk_serializer *ser, apk_blob_t key)
 static int ser_json_string(struct apk_serializer *ser, apk_blob_t val, int multiline)
 {
 	struct serialize_json *dt = container_of(ser, struct serialize_json, ser);
-	char esc[7] = "\\ "; // "\uXXXX"
-	int done = 0;
 
 	dt->need_newline = 1;
 	ser_json_indent(dt, true);
-	apk_ostream_write_blob(dt->ser.os, APK_BLOB_STRLIT("\""));
-	for (int i = 0; i < val.len; i++) {
-		unsigned char ch = val.ptr[i];
-		switch (ch) {
-		case '"': esc[1] = '"'; break;
-		case '\n': esc[1] = 'n'; break;
-		case '\t': esc[1] = 't'; break;
-		case '\\': esc[1] = '\\'; break;
-		default:
-			if (ch > '\x1f' && ch != '\x7f') continue;
-			char ch2[2] = {'\0', ch};
-			esc[1] = 'u';
-			apk_blob_push_hexdump(&APK_BLOB_PTR_LEN(&esc[2],4), APK_BLOB_BUF(ch2));
-			esc[6] = '\0';
-		}
-		if (i != done) apk_ostream_write(dt->ser.os, &val.ptr[done], i - done);
-		apk_ostream_write(dt->ser.os, esc, strlen(esc));
-		done = i+1;
-	}
-	if (done < val.len) apk_ostream_write(dt->ser.os, &val.ptr[done], val.len - done);
-	apk_ostream_write_blob(dt->ser.os, APK_BLOB_STRLIT("\""));
+	apk_ser_write_double_quoted(ser, val);
 	dt->need_separator = 1;
 	return 0;
 }
