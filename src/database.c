@@ -1412,13 +1412,13 @@ static bool is_index_stale(struct apk_database *db, struct apk_repository *repo)
 	int cache_fd;
 
 	if (db->ctx->flags & APK_NO_NETWORK) return false;
-	if (!(db->ctx->open_flags & APK_OPENF_WRITE)) return false;
 	if (!repo->is_remote) return false;
 	if (!db->ctx->cache_max_age) return true;
 	if (db->ctx->force & APK_FORCE_REFRESH) return true;
 	if (apk_repo_index_cache_url(db, repo, &cache_fd, cache_url, sizeof cache_url) < 0) return true;
 	if (fstatat(cache_fd, cache_url, &st, 0) != 0) return true;
 	repo->mtime = st.st_mtime;
+	if (!(db->ctx->open_flags & APK_OPENF_WRITE)) return false;
 	if (!(db->ctx->open_flags & APK_OPENF_NO_AUTOUPDATE)) return false;
 	return (time(NULL) - st.st_mtime) > db->ctx->cache_max_age;
 }
@@ -1498,7 +1498,8 @@ static void open_repository(struct apk_database *db, int repo_num)
 	error_action = "opening";
 	if (!(db->ctx->flags & APK_NO_NETWORK)) available_repos = repo_mask;
 
-	if (repo->is_remote && !(db->ctx->flags & APK_NO_CACHE)) {
+	if (repo->is_remote && !(db->ctx->flags & APK_NO_CACHE) &&
+	    (!repo->stale || (db->ctx->open_flags & APK_OPENF_WRITE))) {
 		error_action = "opening from cache";
 		if (repo->stale) {
 			update_error = apk_cache_download(db, repo, NULL, NULL);
