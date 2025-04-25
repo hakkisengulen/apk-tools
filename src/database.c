@@ -1411,13 +1411,15 @@ static bool is_index_stale(struct apk_database *db, struct apk_repository *repo)
 	char cache_url[NAME_MAX];
 	int cache_fd;
 
-	if (!db->autoupdate) return false;
+	if (db->ctx->flags & APK_NO_NETWORK) return false;
+	if (!(db->ctx->open_flags & APK_OPENF_WRITE)) return false;
 	if (!repo->is_remote) return false;
 	if (!db->ctx->cache_max_age) return true;
 	if (db->ctx->force & APK_FORCE_REFRESH) return true;
 	if (apk_repo_index_cache_url(db, repo, &cache_fd, cache_url, sizeof cache_url) < 0) return true;
 	if (fstatat(cache_fd, cache_url, &st, 0) != 0) return true;
 	repo->mtime = st.st_mtime;
+	if (!(db->ctx->open_flags & APK_OPENF_NO_AUTOUPDATE)) return false;
 	return (time(NULL) - st.st_mtime) > db->ctx->cache_max_age;
 }
 
@@ -1900,10 +1902,6 @@ int apk_db_open(struct apk_database *db)
 		msg = "Invalid open flags (internal error)";
 		goto ret_r;
 	}
-	if ((ac->open_flags & APK_OPENF_WRITE) &&
-	    !(ac->open_flags & APK_OPENF_NO_AUTOUPDATE) &&
-	    !(ac->flags & APK_NO_NETWORK))
-		db->autoupdate = 1;
 
 	setup_cache_repository(db, APK_BLOB_STR(ac->cache_dir));
 	db->root_fd = apk_ctx_fd_root(ac);
