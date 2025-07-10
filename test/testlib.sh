@@ -40,6 +40,7 @@ setup_apkroot() {
 	APK="$APK --root $TEST_ROOT"
 
 	mkdir -p "$TEST_ROOT/etc/apk/cache" \
+		"$TEST_ROOT/etc/apk/commit_hooks.d" \
 		"$TEST_ROOT/lib/apk/db" \
 		"$TEST_ROOT/tmp" \
 		"$TEST_ROOT/var/log"

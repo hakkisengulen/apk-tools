@@ -28,7 +28,9 @@
 #include "apk_io.h"
 #include "apk_fs.h"
 
+int apk_argc;
 char **apk_argv;
+extern char *apk_invocation;
 
 static void version(struct apk_out *out, const char *prefix)
 {
@@ -566,6 +568,7 @@ int main(int argc, char **argv)
 
 	apk_string_array_init(&args);
 
+	apk_argc = argc;
 	apk_argv = malloc(sizeof(char*[argc+2]));
 	memcpy(apk_argv, argv, sizeof(char*[argc]));
 	apk_argv[argc] = NULL;
@@ -641,6 +644,7 @@ err:
 	apk_ctx_free(&ctx);
 	apk_string_array_free(&args);
 	free(apk_argv);
+	free(apk_invocation);
 
 	if (r < 0) r = 250;
 	if (r > 99) r = 99;

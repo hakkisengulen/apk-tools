@@ -15,6 +15,10 @@ static LIST_HEAD(apk_applet_list);
 
 #define apk_applet_foreach(iter) list_for_each_entry(iter, &apk_applet_list, node)
 
+extern int apk_argc;
+extern char **apk_argv;
+char *apk_invocation = NULL;
+
 void apk_applet_register(struct apk_applet *applet)
 {
 	list_init(&applet->node);
@@ -73,4 +77,46 @@ void apk_applet_help(struct apk_applet *applet, struct apk_out *out)
 	fputc('\n', stdout);
 	apk_err(out, "This apk-tools has been built without help");
 #endif
+}
+
+char *get_apk_invocation() {
+	const size_t num_spaces = apk_argc - 1;
+	size_t invocation_len;
+	size_t argc_lengths[apk_argc];
+	char *result, *cursor;
+
+	if (apk_invocation != NULL) {
+		return apk_invocation;
+	}
+
+	if (apk_argc < 1) {
+		apk_invocation = malloc(1);
+		apk_invocation[0] = '\0';
+		return apk_invocation;
+	}
+
+	invocation_len = num_spaces;
+	for (size_t i = 0; i < apk_argc; i++) {
+		const size_t arg_len = strlen(apk_argv[i]);
+		invocation_len += arg_len;
+		argc_lengths[i] = arg_len;
+	}
+
+	result = malloc(invocation_len + 1);
+	cursor = result;
+	*cursor = '\0';
+
+	for (size_t i = 0; i < apk_argc; i++) {
+		// Add a space before each word, except for the first one
+		if (i > 0) {
+			*cursor = ' ';
+			*(++cursor) = '\0';
+		}
+
+		strcat(cursor, apk_argv[i]);
+		cursor += argc_lengths[i];
+	}
+
+	apk_invocation = result;
+	return apk_invocation;
 }

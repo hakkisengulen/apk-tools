@@ -2361,7 +2361,7 @@ static void env_buf_add(struct env_buf *enb, const char *key, const char *val)
 	enb->pos += n + 1;
 }
 
-int apk_db_run_script(struct apk_database *db, const char *hook_type, const char *package_name, int fd, char **argv)
+int apk_db_run_script(struct apk_database *db, const char *hook_type, const char *package_name, const char *commit_desc, int fd, char **argv)
 {
 	struct env_buf enb;
 	struct apk_ctx *ac = db->ctx;
@@ -2376,6 +2376,7 @@ int apk_db_run_script(struct apk_database *db, const char *hook_type, const char
 	enb.arr = &ac->script_environment;
 	enb.pos = 0;
 	env_buf_add(&enb, "APK_SCRIPT", hook_type);
+	if (commit_desc) env_buf_add(&enb, "APK_COMMIT_DESC", commit_desc);
 	if (package_name) env_buf_add(&enb, "APK_PACKAGE", package_name);
 	apk_string_array_add(&ac->script_environment, NULL);
 

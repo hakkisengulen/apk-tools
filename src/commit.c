@@ -241,6 +241,7 @@ static int run_triggers(struct apk_database *db, struct apk_changeset *changeset
 struct apk_commit_hook {
 	struct apk_database *db;
 	int type;
+	const char *commit_desc;
 };
 
 static int run_commit_hook(void *ctx, int dirfd, const char *file)
@@ -262,15 +263,15 @@ static int run_commit_hook(void *ctx, int dirfd, const char *file)
 	}
 	apk_dbg(out, "Executing: %s %s", fn, commit_hook_str[hook->type]);
 
-	if (apk_db_run_script(db, commit_hook_str[hook->type], NULL, -1, argv) < 0 && hook->type == PRE_COMMIT_HOOK)
+	if (apk_db_run_script(db, commit_hook_str[hook->type], NULL, hook->commit_desc, -1, argv) < 0 && hook->type == PRE_COMMIT_HOOK)
 		ret = -2;
 
 	return ret;
 }
 
-static int run_commit_hooks(struct apk_database *db, int type)
+static int run_commit_hooks(struct apk_database *db, int type, const char *commit_desc)
 {
-	struct apk_commit_hook hook = { .db = db, .type = type };
+	struct apk_commit_hook hook = { .db = db, .type = type, .commit_desc = commit_desc };
 	return apk_dir_foreach_file(openat(db->root_fd, "etc/apk/commit_hooks.d", O_DIRECTORY | O_RDONLY | O_CLOEXEC),
 				    run_commit_hook, &hook);
 }
@@ -338,7 +339,8 @@ int apk_solver_precache_changeset(struct apk_database *db, struct apk_changeset 
 
 int apk_solver_commit_changeset(struct apk_database *db,
 				struct apk_changeset *changeset,
-				struct apk_dependency_array *world)
+				struct apk_dependency_array *world,
+				const char *commit_desc)
 {
 	struct apk_out *out = &db->ctx->out;
 	struct progress prog = { 0 };
@@ -426,7 +428,7 @@ int apk_solver_commit_changeset(struct apk_database *db,
 		if (r > 0) apk_msg(out, "Proceeding with upgrade...");
 	}
 
-	if (run_commit_hooks(db, PRE_COMMIT_HOOK) == -2)
+	if (run_commit_hooks(db, PRE_COMMIT_HOOK, commit_desc) == -2)
 		return -1;
 
 	/* Go through changes */
@@ -459,7 +461,7 @@ int apk_solver_commit_changeset(struct apk_database *db,
 all_done:
 	apk_dependency_array_copy(&db->world, world);
 	if (apk_db_write_config(db) != 0) errors++;
-	run_commit_hooks(db, POST_COMMIT_HOOK);
+	run_commit_hooks(db, POST_COMMIT_HOOK, commit_desc);
 
 	if (!db->performing_self_upgrade) {
 		char buf[32];
@@ -907,7 +909,8 @@ void apk_solver_print_errors(struct apk_database *db,
 
 int apk_solver_commit(struct apk_database *db,
 		      unsigned short solver_flags,
-		      struct apk_dependency_array *world)
+		      struct apk_dependency_array *world,
+		      const char *commit_desc)
 {
 	struct apk_out *out = &db->ctx->out;
 	struct apk_changeset changeset = {};
@@ -921,7 +924,7 @@ int apk_solver_commit(struct apk_database *db,
 	apk_change_array_init(&changeset.changes);
 	r = apk_solver_solve(db, solver_flags, world, &changeset);
 	if (r == 0)
-		r = apk_solver_commit_changeset(db, &changeset, world);
+		r = apk_solver_commit_changeset(db, &changeset, world, commit_desc);
 	else
 		apk_solver_print_errors(db, &changeset, world);
 	apk_change_array_free(&changeset.changes);

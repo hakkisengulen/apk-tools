@@ -168,7 +168,7 @@ static int del_main(void *pctx, struct apk_ctx *ac, struct apk_string_array *arg
 				printf("\n");
 		}
 
-		r = apk_solver_commit_changeset(db, &changeset, ctx->world);
+		r = apk_solver_commit_changeset(db, &changeset, ctx->world, get_apk_invocation());
 	} else {
 		apk_solver_print_errors(db, &changeset, ctx->world);
 	}
