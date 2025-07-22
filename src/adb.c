@@ -1384,17 +1384,13 @@ int adb_call_signer(struct apk_trust *trust, uint32_t schema, struct adb_sign_v0
 	out.log = NULL;
 
 	schema = htole32(schema);
-	size_t data_size = sizeof schema + sizeof *sig0 + md.len;
-	apk_blob_t data;
-	data.len = data_size;
-	data.ptr = malloc(data_size);
-	memset(data.ptr, 0, data.len);
-	memcpy(data.ptr, &schema, sizeof schema);
-	memcpy(data.ptr + sizeof schema, sig0, sizeof *sig0);
-	memcpy(data.ptr + sizeof schema + sizeof *sig0, md.ptr, md.len);
+	char buf[sizeof schema + sizeof *sig0 + md.len];
+	memcpy(buf, &schema, sizeof schema);
+	memcpy(buf + sizeof schema, sig0, sizeof *sig0);
+	memcpy(buf + sizeof schema + sizeof *sig0, md.ptr, md.len);
 
 	struct apk_istream is;
-	apk_istream_from_blob(&is, data);
+	apk_istream_from_blob(&is, APK_BLOB_BUF(buf));
 
 	r = apk_process_init(&p, argv0, &out, &is);
 	pid_t pid = apk_process_fork(&p);
@@ -1410,7 +1406,6 @@ int adb_call_signer(struct apk_trust *trust, uint32_t schema, struct adb_sign_v0
 	fflush(out.out);
 	*siglen = ftell(out.out);
 	fclose(out.out);
-	free(data.ptr);
 
 	return 0;
 }
