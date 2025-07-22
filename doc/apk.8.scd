@@ -299,6 +299,10 @@ The following options are available for all commands which generate APKv3 files.
 *--sign-key* _KEYFILE_
 	Sign the file with a private key in the specified _KEYFILE_.
 
+*--sign-cmd* _SIGNCMD_
+	Sign the file with a helper script instead of apk itself. The script will
+	get data to sign at stdin and should output signature in binary to stdout.
+
 # ENVIRONMENT
 
 *APK_CONFIG*
