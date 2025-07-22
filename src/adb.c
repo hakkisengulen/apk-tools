@@ -1351,7 +1351,7 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 		siglen = sizeof sig.buf - sizeof sig.v0;
 
 		if (trust->ac->signcmd) {
-		    if ((r = adb_call_signer(trust, db->schema, &sig.v0, md, &siglen)) != 0 ) goto err;
+			if ((r = adb_call_signer(trust, db->schema, &sig.v0, md, &siglen)) != 0 ) goto err;
 		} else {
 			if ((r = apk_sign_start(&trust->dctx, APK_DIGEST_SHA512, &tkey->key)) != 0 ||
 			    (r = adb_digest_v0_signature(&trust->dctx, db->schema, &sig.v0, md)) != 0 ||
@@ -1371,7 +1371,7 @@ err:
 int adb_call_signer(struct apk_trust *trust, uint32_t schema, struct adb_sign_v0 *sig0, apk_blob_t md, size_t *siglen) {
 	struct apk_process p;
 	struct apk_out  out;
-	char *argv0 = (char*)trust->ac->signcmd;
+	const char *argv0 = trust->ac->signcmd;
 	int r;
 
 	out.verbosity = 1;
@@ -1403,9 +1403,8 @@ int adb_call_signer(struct apk_trust *trust, uint32_t schema, struct adb_sign_v0
 		return r;
 	}
 	if (pid == 0) {
-		char * argv[] = { argv0 , NULL };
-		char **env = &trust->ac->script_environment->item[0];
-		execve(argv0, argv , env);
+		const char * argv[] = { argv0 , NULL };
+		execve(argv0, (char **) argv, environ);
 	}
 	r = apk_process_run_raw(&p);
 	fflush(out.out);
