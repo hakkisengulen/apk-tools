@@ -283,6 +283,7 @@ struct adb_verify_ctx {
 
 int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct adb_verify_ctx *vfy, struct apk_ostream *os);
 int adb_trust_verify_signature(struct apk_trust *trust, struct adb *db, struct adb_verify_ctx *vfy, apk_blob_t sigb);
+int adb_call_signer(struct apk_trust *trust, uint32_t schema, struct adb_sign_v0 *sig0, apk_blob_t md, size_t *siglen);
 
 /* SAX style event based handling of ADB */
 

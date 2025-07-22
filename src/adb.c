@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <unistd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -10,6 +11,8 @@
 #include "apk_blob.h"
 #include "apk_trust.h"
 #include "apk_extract.h"
+#include "apk_process.h"
+#include "apk_context.h"
 
 static char padding_zeroes[ADB_BLOCK_ALIGNMENT] = {0};
 
@@ -1347,10 +1350,14 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 
 		siglen = sizeof sig.buf - sizeof sig.v0;
 
-		if ((r = apk_sign_start(&trust->dctx, APK_DIGEST_SHA512, &tkey->key)) != 0 ||
-		    (r = adb_digest_v0_signature(&trust->dctx, db->schema, &sig.v0, md)) != 0 ||
-		    (r = apk_sign(&trust->dctx, sig.v0.sig, &siglen)) != 0)
-			goto err;
+		if (trust->ac->signcmd) {
+		    if ((r = adb_call_signer(trust, db->schema, &sig.v0, md, &siglen)) != 0 ) goto err;
+		} else {
+			if ((r = apk_sign_start(&trust->dctx, APK_DIGEST_SHA512, &tkey->key)) != 0 ||
+			    (r = adb_digest_v0_signature(&trust->dctx, db->schema, &sig.v0, md)) != 0 ||
+			    (r = apk_sign(&trust->dctx, sig.v0.sig, &siglen)) != 0)
+				goto err;
+		}
 
 		r = adb_c_block(os, ADB_BLOCK_SIG, APK_BLOB_PTR_LEN((char*) &sig, sizeof(sig.v0) + siglen));
 		if (r < 0) goto err;
@@ -1360,6 +1367,55 @@ err:
 	apk_ostream_cancel(os, r);
 	return r;
 }
+
+int adb_call_signer(struct apk_trust *trust, uint32_t schema, struct adb_sign_v0 *sig0, apk_blob_t md, size_t *siglen) {
+	struct apk_process p;
+	struct apk_out  out;
+	char *argv0 = (char*)trust->ac->signcmd;
+	int r;
+
+	out.verbosity = 1;
+	out.progress_fd = 0;
+	out.progress_char = ".";
+	out.prog = NULL;
+	out.width = 0;
+	out.out = fmemopen(sig0->sig, *siglen, "w");
+	out.err = trust->ac->out.err;
+	out.log = NULL;
+
+	schema = htole32(schema);
+	size_t data_size = sizeof schema + sizeof *sig0 + md.len;
+	apk_blob_t data;
+	data.len = data_size;
+	data.ptr = malloc(data_size);
+	memset(data.ptr, 0, data.len);
+	memcpy(data.ptr, &schema, sizeof schema);
+	memcpy(data.ptr + sizeof schema, sig0, sizeof *sig0);
+	memcpy(data.ptr + sizeof schema + sizeof *sig0, md.ptr, md.len);
+
+	struct apk_istream is;
+	apk_istream_from_blob(&is, data);
+
+	r = apk_process_init(&p, argv0, &out, &is);
+	pid_t pid = apk_process_fork(&p);
+	if (pid == -1) {
+		r = -errno;
+		return r;
+	}
+	if (pid == 0) {
+		char * argv[] = { argv0 , NULL };
+		char **env = &trust->ac->script_environment->item[0];
+		execve(argv0, argv , env);
+	}
+	r = apk_process_run_raw(&p);
+	fflush(out.out);
+	*siglen = ftell(out.out);
+	fclose(out.out);
+	free(data.ptr);
+
+	return 0;
+}
+
 
 int adb_trust_verify_signature(struct apk_trust *trust, struct adb *db, struct adb_verify_ctx *vfy, apk_blob_t sigb)
 {
