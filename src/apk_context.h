@@ -75,7 +75,6 @@ struct apk_ctx {
 	const char *uvol;
 	const char *apknew_suffix;
 	const char *signcmd;
-	const char *keyname;
 	apk_blob_t default_pkgname_spec;
 	apk_blob_t default_reponame_spec;
 	apk_blob_t default_cachename_spec;
