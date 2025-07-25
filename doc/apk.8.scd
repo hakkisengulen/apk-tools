@@ -300,8 +300,7 @@ The following options are available for all commands which generate APKv3 files.
 	Sign the file with a private key in the specified _KEYFILE_.
 
 *--sign-cmd* _SIGNCMD_
-	Sign the file with a helper script instead of apk itself. The script will
-	get data to sign at stdin and should output signature in binary to stdout.
+	Use _SIGNCMD_ to sing packages, see SIGNING PACKAGES man section for details.
 
 # ENVIRONMENT
 
@@ -376,6 +375,53 @@ The environment variables defined by APK are the following:
 	Set to one of the package or commit script types. Use this to determine
 	the script hook type if needed. The filename (\$0) is not reliable since
 	apk prefers to execute package scripts from a memfd file.
+
+# Signing packages
+
+Apk signatures are PKCS1v15 signatures (as produced by *openssl dgst -sign*).
+A package can be signed with multiple keys. Each key is identified by it's ID
+as seen in *apk adbsign --list-keys*.
+
+## Signing methods
+
+When signing a package either a private key can be used or a public key along
+with a signing helper. 
+The helper will be called for each trusted key receiving signature digest type 
+and the key id as arguments and data to sign as standard input. 
+The script should produce either an empty output or a valid signature.
+
+## Signing script example
+
+The following example creates a singning key, renames it to match key id and
+create an apk package with the public part of the key.
+
+	#!/bin/sh
+	DIR=`mktemp -d`
+	mkdir $DIR/keys
+	openssl genrsa -out $DIR/keys/test.key 4096
+	openssl rsa -in $DIR/keys/test.key -pubout -out $DIR/keys/test.pub
+	KID=`apk adbsign --keys-dir $DIR/keys/ --list-keys | grep test.pub | cut -f 2`
+	mv $DIR/keys/test.pub $DIR/keys/$KID.pub
+	mv $DIR/keys/test.key $DIR/keys/$KID.key
+	mkdir -p $DIR/root/etc/apk/keys
+	cp $DIR/keys/$KID.pub $DIR/root/etc/apk/keys/my_enterprise_key.pub
+	cd $DIR
+
+	# the simple signer
+	cat >signer.sh <<'EOF'
+	#!/bin/sh
+	exec 2>>signer.log
+	set -x
+	DGST=$1
+	KID=$2
+	test -f keys/$KID.key || exit 0 # silently ignore unknown keys
+	openssl dgst -sign keys/$KID.key -$DGST -binary
+	EOF
+
+	chmod +x signer.sh
+	apk mkpkg --keys-dir $DIR/keys/ --sign-cmd $DIR/signer.sh -I 'name:mykeys' -I 'version:0.0.1' --files $DIR/root/ -o $DIR/mykeys.apk
+	apk adbdump --keys-dir $DIR/keys/ $DIR/mykeys.apk
+
 
 # FILES
 
