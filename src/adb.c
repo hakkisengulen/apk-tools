@@ -1341,6 +1341,7 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 	r = adb_digest_adb(vfy, APK_DIGEST_SHA512, db->adb, &md);
 	if (r) return r;
 
+	// sign with all private keys
 	list_for_each_entry(tkey, &trust->private_key_list, key_node) {
 		sig.v0 = (struct adb_sign_v0) {
 			.hdr.sign_ver = 0,
@@ -1350,18 +1351,49 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 
 		siglen = sizeof sig.buf - sizeof sig.v0;
 
-		if (trust->ac->signcmd) {
-			if ((r = adb_call_signer(trust, db->schema, &sig.v0, md, &siglen)) != 0 ) goto err;
-		} else {
-			if ((r = apk_sign_start(&trust->dctx, APK_DIGEST_SHA512, &tkey->key)) != 0 ||
-			    (r = adb_digest_v0_signature(&trust->dctx, db->schema, &sig.v0, md)) != 0 ||
-			    (r = apk_sign(&trust->dctx, sig.v0.sig, &siglen)) != 0)
-				goto err;
-		}
+		if ((r = apk_sign_start(&trust->dctx, APK_DIGEST_SHA512, &tkey->key)) != 0 ||
+		    (r = adb_digest_v0_signature(&trust->dctx, db->schema, &sig.v0, md)) != 0 ||
+		    (r = apk_sign(&trust->dctx, sig.v0.sig, &siglen)) != 0)
+			goto err;
 
 		r = adb_c_block(os, ADB_BLOCK_SIG, APK_BLOB_PTR_LEN((char*) &sig, sizeof(sig.v0) + siglen));
 		if (r < 0) goto err;
 	}
+
+    // try signing through sign command with every trusted key
+	if (trust->ac->signcmd) {
+		bool signed_once;
+		list_for_each_entry(tkey, &trust->trusted_key_list, key_node) {
+			sig.v0 = (struct adb_sign_v0) {
+				.hdr.sign_ver = 0,
+				.hdr.hash_alg = APK_DIGEST_SHA512,
+			};
+			memcpy(sig.v0.id, tkey->key.id, sizeof(sig.v0.id));
+
+			siglen = sizeof sig.buf - sizeof sig.v0;
+
+			if ((r = adb_call_signer(trust, db->schema, &sig.v0, md, &siglen)) != 0 ) {
+				goto err;
+            }
+
+            if (siglen > 0) {
+				signed_once = 1;
+			    if (apk_verify_start(&trust->dctx, APK_DIGEST_SHA512, &tkey->key) != 0 ||
+				    adb_digest_v0_signature(&trust->dctx, db->schema, &sig.v0, md) != 0 ||
+				    apk_verify(&trust->dctx, sig.v0.sig, siglen) != 0) {
+					r = -APKE_SIGNATURE_UNTRUSTED;
+					goto err;
+			}
+				if ((r = adb_c_block(os, ADB_BLOCK_SIG, APK_BLOB_PTR_LEN((char*) &sig, sizeof(sig.v0) + siglen)) != 0)) {
+					goto err;
+				}
+			}
+		}
+        if (signed_once != 1) {
+            r = -APKE_SIGNATURE_INVALID;
+            goto err;
+        }
+    }
 	return 0;
 err:
 	apk_ostream_cancel(os, r);
@@ -1399,13 +1431,18 @@ int adb_call_signer(struct apk_trust *trust, uint32_t schema, struct adb_sign_v0
 		return r;
 	}
 	if (pid == 0) {
-		const char * argv[] = { argv0 , NULL };
+		size_t kidlen = (sizeof sig0->id )*2 + 1;
+		char kid[kidlen]; // each byte encoded in 2 letters + \0
+		memset(kid, 0, kidlen);
+		apk_blob_push_hexdump(&APK_BLOB_BUF(kid), APK_BLOB_BUF(sig0->id));
+		const char * argv[] = { argv0 , apk_digest_alg_str(sig0->hdr.hash_alg), kid, NULL };
 		execve(argv0, (char **) argv, environ);
 	}
 	r = apk_process_run_raw(&p);
-	fflush(out.out);
+	if (r != 0) return r;
+	if (fflush(out.out) == EOF ) return -errno;
 	*siglen = ftell(out.out);
-	fclose(out.out);
+	if (fclose(out.out) == EOF ) return -errno;
 
 	return 0;
 }
