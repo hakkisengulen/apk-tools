@@ -260,17 +260,37 @@ APK_OPTIONS(optgroup_generation_desc, GENERATION_OPTIONS);
 
 int optgroup_generation_parse(struct apk_ctx *ac, int optch, const char *optarg)
 {
+	struct apk_trust *trust = &ac->trust;
+	struct apk_out *out = &ac->out;
+	struct apk_trust_key *key;
+
 	switch (optch) {
 	case OPT_GENERATION_compression:
 		if (adb_parse_compression(optarg, &ac->compspec) != 0)
 			return -EINVAL;
 		break;
+
 	case OPT_GENERATION_sign_key:
-		ac->keyname = optarg;
-		break;
+		key = apk_trust_load_key(AT_FDCWD, optarg, 1);
+		if (IS_ERR(key)) {
+			   apk_err(out, "Failed to load signing key: %s: %s",
+			    optarg, apk_error_str(PTR_ERR(key)));
+			return PTR_ERR(key);
+		}
+		list_add_tail(&key->key_node, &trust->private_key_list);
+
 	case OPT_GENERATION_sign_cmd:
+		if (access(optarg, F_OK) == -1) {
+			apk_err(out, "Signing command is not accessible!");
+			return -EINVAL;
+        }
+		if (access(optarg, X_OK) == -1) {
+			apk_err(out, "Signing command must be executable!");
+			return -EINVAL;
+		}
 		ac->signcmd = optarg;
 		break;
+
 	default:
 		return -ENOTSUP;
 	}
