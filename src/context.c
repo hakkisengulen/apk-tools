@@ -31,7 +31,6 @@ void apk_ctx_init(struct apk_ctx *ac)
 	ac->cache_max_age = 4*60*60; /* 4 hours default */
 	apk_id_cache_init(&ac->id_cache, -1);
 	ac->signcmd = NULL;
-	ac->keyname = NULL;
 	ac->root_fd = -1;
 	ac->legacy_info = 1;
 	ac->apknew_suffix = ".apk-new";
@@ -129,30 +128,6 @@ int apk_ctx_prepare(struct apk_ctx *ac)
 				apk_string_array_add(&ac->script_environment, environ[i]);
 	} else {
 		apk_string_array_add(&ac->script_environment, "PATH=/usr/sbin:/usr/bin:/sbin:/bin");
-	}
-
-    // prepare keys if needed
-	struct apk_trust_key *key = NULL;
-	struct apk_trust *trust = &ac->trust;
-	struct apk_out *out = &ac->out;
-
-	if (ac->signcmd && !ac->keyname) {
-		apk_err(out, "Use of --sign-cmd requires --sign-key.");
-		return -EINVAL;
-	}
-
-	if (ac->keyname && !ac->signcmd) {
-		key = apk_trust_load_key(AT_FDCWD, ac->keyname, 1);
-	} else if (ac->keyname && ac->signcmd) {
-		key = apk_trust_load_key(AT_FDCWD, ac->keyname, 0);
-	}
-	if (IS_ERR(key)) {
-	    apk_err(out, "Failed to load signing key: %s: %s",
-	        optarg, apk_error_str(PTR_ERR(key)));
-		return PTR_ERR(key);
-	}
-	if (key) {
-		list_add_tail(&key->key_node, &trust->private_key_list);
 	}
 
 	return 0;
