@@ -376,7 +376,7 @@ The environment variables defined by APK are the following:
 	the script hook type if needed. The filename (\$0) is not reliable since
 	apk prefers to execute package scripts from a memfd file.
 
-# Signing packages
+# SIGNING PACKAGES
 
 Apk signatures are PKCS1v15 signatures (as produced by *openssl dgst -sign*).
 A package can be signed with multiple keys. Each key is identified by it's ID
@@ -388,13 +388,17 @@ When signing a package either a private key can be used or a public key along
 with a signing helper. 
 The helper will be called for each trusted key receiving signature digest type 
 and the key id as arguments and data to sign as standard input. 
-The script should produce either an empty output or a valid signature.
+The script should produce either an empty output or a valid signature. If a script
+is used it must produce at least one valid signature for the signing process
+to be successful.
 
 ## Signing script example
 
-The following example creates a singning key, renames it to match key id and
-create an apk package with the public part of the key.
+The following example creates a key, puts it into a package and signs the package
+with the said key using a helper script. The output should have a single signature
+which passed checks (has "OK" on the line with it).
 
+```
 	#!/bin/sh
 	DIR=`mktemp -d`
 	mkdir $DIR/keys
@@ -419,9 +423,10 @@ create an apk package with the public part of the key.
 	EOF
 
 	chmod +x signer.sh
-	apk mkpkg --keys-dir $DIR/keys/ --sign-cmd $DIR/signer.sh -I 'name:mykeys' -I 'version:0.0.1' --files $DIR/root/ -o $DIR/mykeys.apk
+	apk mkpkg --keys-dir $DIR/keys/ --sign-cmd $DIR/signer.sh -I 'name:mykeys' \
+			-I 'version:0.0.1' --files $DIR/root/ -o $DIR/mykeys.apk
 	apk adbdump --keys-dir $DIR/keys/ $DIR/mykeys.apk
-
+```
 
 # FILES
 
