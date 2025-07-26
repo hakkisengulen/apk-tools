@@ -1360,7 +1360,7 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 		if (r < 0) goto err;
 	}
 
-    // try signing through sign command with every trusted key
+	// try signing through sign command with every trusted key
 	if (trust->ac->signcmd) {
 		bool signed_once;
 		list_for_each_entry(tkey, &trust->trusted_key_list, key_node) {
@@ -1374,11 +1374,11 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 
 			if ((r = adb_call_signer(trust, db->schema, &sig.v0, md, &siglen)) != 0 ) {
 				goto err;
-            }
+			}
 
-            if (siglen > 0) {
+			if (siglen > 0) {
 				signed_once = 1;
-			    if (apk_verify_start(&trust->dctx, APK_DIGEST_SHA512, &tkey->key) != 0 ||
+				if (apk_verify_start(&trust->dctx, APK_DIGEST_SHA512, &tkey->key) != 0 ||
 				    adb_digest_v0_signature(&trust->dctx, db->schema, &sig.v0, md) != 0 ||
 				    apk_verify(&trust->dctx, sig.v0.sig, siglen) != 0) {
 					r = -APKE_SIGNATURE_UNTRUSTED;
@@ -1389,11 +1389,11 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 				}
 			}
 		}
-        if (signed_once != 1) {
-            r = -APKE_SIGNATURE_INVALID;
-            goto err;
-        }
-    }
+		if (signed_once != 1) {
+			r = -APKE_SIGNATURE_INVALID;
+			goto err;
+		}
+	}
 	return 0;
 err:
 	apk_ostream_cancel(os, r);
