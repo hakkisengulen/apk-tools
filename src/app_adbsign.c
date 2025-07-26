@@ -101,9 +101,7 @@ static int adbsign_list_keys(struct apk_ctx *ac) {
 	list_for_each_entry(tkey, &trust->trusted_key_list, key_node) {
 		char kid[(sizeof tkey->key.id)*2]; // each byte encoded in 2 letters
 		apk_blob_push_hexdump(&APK_BLOB_BUF(kid), APK_BLOB_BUF(tkey->key.id));
-		apk_out(&out, "%.*s\t%.*s",
-				(int) strlen(tkey->filename), tkey->filename,
-				(int) sizeof(kid), kid);
+		apk_out(&out, "%s\t" BLOB_FMT, tkey->filename, BLOB_PRINTF(APK_BLOB_BUF(kid)));
 	}
 	return 0;
 }
@@ -115,9 +113,9 @@ static int adbsign_main(void *pctx, struct apk_ctx *ac, struct apk_string_array 
 	struct adb_compression_spec spec;
 	int r;
 
-    if (ctx->list_keys) {
-        return adbsign_list_keys(ac);
-    }
+	if (ctx->list_keys) {
+		return adbsign_list_keys(ac);
+	}
 
 	ctx->ac = ac;
 

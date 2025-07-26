@@ -1431,10 +1431,9 @@ int adb_call_signer(struct apk_trust *trust, uint32_t schema, struct adb_sign_v0
 		return r;
 	}
 	if (pid == 0) {
-		size_t kidlen = (sizeof sig0->id )*2 + 1;
-		char kid[kidlen]; // each byte encoded in 2 letters + \0
-		memset(kid, 0, kidlen);
+		char kid[sizeof(sig0->id)*2 + 1]; // each byte encoded in 2 letters + \0
 		apk_blob_push_hexdump(&APK_BLOB_BUF(kid), APK_BLOB_BUF(sig0->id));
+		kid[sizeof(kid) - 1] = '\0';
 		const char * argv[] = { argv0 , apk_digest_alg_str(sig0->hdr.hash_alg), kid, NULL };
 		execve(argv0, (char **) argv, environ);
 	}
