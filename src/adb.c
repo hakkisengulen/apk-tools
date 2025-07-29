@@ -1328,7 +1328,7 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 		struct adb_sign_v0 v0;
 		unsigned char buf[ADB_MAX_SIGNATURE_LEN];
 	} sig;
-	struct apk_trust_key *tkey;
+	struct apk_trust_key *tkey, *tkey_tmp;
 	apk_blob_t md;
 	size_t siglen;
 	int r;
@@ -1364,6 +1364,12 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 	if (trust->ac->signcmd) {
 		bool signed_once;
 		list_for_each_entry(tkey, &trust->trusted_key_list, key_node) {
+			list_for_each_entry(tkey_tmp, &trust->trusted_key_list, key_node) {
+				if (memcmp(tkey->key.id,tkey_tmp->key.id, sizeof tkey->key.id) == 0) break;
+			}
+			// if we had the same key id - skip this signature
+			if (tkey != tkey_tmp) continue;
+
 			sig.v0 = (struct adb_sign_v0) {
 				.hdr.sign_ver = 0,
 				.hdr.hash_alg = APK_DIGEST_SHA512,
