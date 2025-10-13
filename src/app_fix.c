@@ -125,7 +125,7 @@ static int fix_main(void *pctx, struct apk_ctx *ac, struct apk_string_array *arg
 		}
 	}
 
-	return apk_solver_commit(db, 0, db->world);
+	return apk_solver_commit(db, 0, db->world, get_apk_invocation());
 }
 
 static struct apk_applet apk_fix = {

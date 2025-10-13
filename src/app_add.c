@@ -188,7 +188,7 @@ static int add_main(void *ctx, struct apk_ctx *ac, struct apk_string_array *args
 					  actx->solver_flags);
 	}
 
-	r = apk_solver_commit(db, 0, world);
+	r = apk_solver_commit(db, 0, world, get_apk_invocation());
 	apk_dependency_array_free(&world);
 	apk_pkgtmpl_free(&virtpkg);
 

@@ -47,10 +47,13 @@ int apk_solver_precache_changeset(struct apk_database *db, struct apk_changeset 
 
 int apk_solver_commit_changeset(struct apk_database *db,
 				struct apk_changeset *changeset,
-				struct apk_dependency_array *world);
+				struct apk_dependency_array *world,
+				const char *commit_desc);
 void apk_solver_print_errors(struct apk_database *db,
 			     struct apk_changeset *changeset,
 			     struct apk_dependency_array *world);
 
-int apk_solver_commit(struct apk_database *db, unsigned short solver_flags,
-		      struct apk_dependency_array *world);
+int apk_solver_commit(struct apk_database *db,
+		      unsigned short solver_flags,
+		      struct apk_dependency_array *world,
+		      const char *commit_desc);

@@ -365,6 +365,11 @@ the script working directory should be treated as the system root.
 
 The environment variables defined by APK are the following:
 
+*APK_COMMIT_DESC*
+	Commit description (commit hooks only). Contains the full *apk* command
+	invocation when triggered through the standard CLI (as opposed to
+	being triggered through libapk).
+
 *APK_PACKAGE*
 	Package name (package scripts only).
 

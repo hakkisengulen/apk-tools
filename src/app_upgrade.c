@@ -126,7 +126,7 @@ int apk_do_self_upgrade(struct apk_database *db, unsigned short solver_flags, un
 	}
 
 	apk_msg(out, "Upgrading critical system libraries and apk-tools:");
-	apk_solver_commit_changeset(db, &changeset, db->world);
+	apk_solver_commit_changeset(db, &changeset, db->world, get_apk_invocation());
 	if (self_upgrade_only) goto ret;
 
 	apk_db_close(db);
@@ -221,7 +221,7 @@ static int upgrade_main(void *ctx, struct apk_ctx *ac, struct apk_string_array *
 		if (uctx->errors) return uctx->errors;
 	}
 
-	r = apk_solver_commit(db, solver_flags, world);
+	r = apk_solver_commit(db, solver_flags, world, get_apk_invocation());
 
 	if (world != db->world) apk_dependency_array_free(&world);
 	return r;
