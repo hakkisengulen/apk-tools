@@ -26,40 +26,9 @@ static void apk_pkey_set_pkey(struct apk_pkey *pkey, EVP_PKEY *pk)
 	pkey->priv = pk;
 }
 
-#if OPENSSL_VERSION_NUMBER >= 0x30000000L
-static EVP_MD *sha1 = NULL;
-static EVP_MD *sha256 = NULL;
-static EVP_MD *sha512 = NULL;
-
-static inline void lookup_algorithms(void)
-{
-	sha1 = EVP_MD_fetch(NULL, "sha1", NULL);
-	sha256 = EVP_MD_fetch(NULL, "sha256", NULL);
-	sha512 = EVP_MD_fetch(NULL, "sha512", NULL);
-}
-
-static inline void free_algorithms(void)
-{
-	EVP_MD_free(sha1);
-	EVP_MD_free(sha256);
-	EVP_MD_free(sha512);
-}
-#else
 static const EVP_MD *sha1 = NULL;
 static const EVP_MD *sha256 = NULL;
 static const EVP_MD *sha512 = NULL;
-
-static inline void lookup_algorithms(void)
-{
-	sha1 = EVP_sha1();
-	sha256 = EVP_sha256();
-	sha512 = EVP_sha512();
-}
-
-static inline void free_algorithms(void)
-{
-}
-#endif
 
 static inline const EVP_MD *apk_digest_alg_to_evp(uint8_t alg) {
 	/*
@@ -221,13 +190,17 @@ int apk_verify(struct apk_digest_ctx *dctx, void *sig, size_t len)
 	return 0;
 }
 
-static void apk_crypto_cleanup(void)
-{
-	free_algorithms();
-}
-
 void apk_crypto_init(void)
 {
-	atexit(apk_crypto_cleanup);
-	lookup_algorithms();
+	// Least popular OpenSSLv3+ only API
+#ifdef EVP_MD_fetch
+	sha1 = EVP_MD_fetch(NULL, "sha1", NULL);
+	sha256 = EVP_MD_fetch(NULL, "sha256", NULL);
+	sha512 = EVP_MD_fetch(NULL, "sha512", NULL);
+#else
+	// Most popular OpenSSLv1, BoringSSL, LibreSSL, AWS-LC API
+	sha1 = EVP_sha1();
+	sha256 = EVP_sha256();
+	sha512 = EVP_sha512();
+#endif
 }
