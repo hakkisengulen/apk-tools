@@ -36,6 +36,34 @@ fail:
 	return ERR_PTR(r);
 }
 
+// common double quote style used by yaml and json
+void apk_ser_write_double_quoted(struct apk_serializer *ser, apk_blob_t val)
+{
+	int done = 0;
+
+	apk_ostream_write_blob(ser->os, APK_BLOB_STRLIT("\""));
+	for (int i = 0; i < val.len; i++) {
+		char esc[7] = "\\ "; // "\uXXXX"
+		unsigned char ch = val.ptr[i];
+		switch (ch) {
+		case '"': esc[1] = '"'; break;
+		case '\n': esc[1] = 'n'; break;
+		case '\t': esc[1] = 't'; break;
+		case '\\': esc[1] = '\\'; break;
+		default:
+			if (ch > '\x1f' && ch != '\x7f') continue;
+			// FIXME yaml doesn't want C1 control characters (U+0080-U+009F)
+			if (apk_fmt(esc, sizeof(esc), "\\u%.4X", (unsigned)ch) < 0)
+				esc[0] = '\0';
+		}
+		if (i != done) apk_ostream_write(ser->os, &val.ptr[done], i - done);
+		apk_ostream_write(ser->os, esc, strlen(esc));
+		done = i+1;
+	}
+	if (done < val.len) apk_ostream_write(ser->os, &val.ptr[done], val.len - done);
+	apk_ostream_write_blob(ser->os, APK_BLOB_STRLIT("\""));
+}
+
 void apk_serializer_cleanup(struct apk_serializer *ser)
 {
 	if (!ser) return;

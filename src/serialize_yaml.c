@@ -106,7 +106,7 @@ static int ser_yaml_key(struct apk_serializer *ser, apk_blob_t key)
 
 enum {
 	QUOTE_NONE,
-	QUOTE_SINGLE,
+	QUOTE_DOUBLE,
 	QUOTE_BLOCK,
 };
 
@@ -115,25 +115,28 @@ static int need_quoting(apk_blob_t b, int multiline)
 	int style = QUOTE_NONE;
 
 	if (!b.len) return QUOTE_NONE;
-	if (b.len >= 80 || multiline) return QUOTE_BLOCK;
+	if (b.len >= 80 || multiline) style = QUOTE_BLOCK;
 
 	// must not start with indicator character
-	if (strchr("-?:,[]{}#&*!|>'\"%@`", b.ptr[0])) style = QUOTE_SINGLE;
+	if (strchr("-?:,[]{}#&*!|>'\"%@`", b.ptr[0])) style = QUOTE_DOUBLE;
 	// must not contain ": " or " #"
 	for (int i = 0, prev = i; i < b.len; i++) {
-		switch (b.ptr[i]) {
-		case '\r':
+		char ch = b.ptr[i];
+		switch (ch) {
 		case '\n':
-		case '\'':
-			return QUOTE_BLOCK;
+		case '"':
+		case '\\':
+			style = QUOTE_BLOCK;
+			break;
 		case ' ':
-			if (prev == ':') style = QUOTE_SINGLE;
+			if (prev == ':') style = QUOTE_DOUBLE;
 			break;
 		case '#':
 			// The adbgen parser requires ' #' to be block quited currently
-			if (prev == ' ') return QUOTE_BLOCK;
-			style = QUOTE_SINGLE;
+			if (prev == ' ') style = QUOTE_BLOCK;
 			break;
+		default:
+			if (ch < '\x20' || ch == '\x7f') return QUOTE_DOUBLE;
 		}
 		prev = b.ptr[i];
 	}
@@ -150,14 +153,7 @@ static int ser_yaml_string(struct apk_serializer *ser, apk_blob_t scalar, int mu
 		apk_ostream_write_blob(dt->ser.os, scalar);
 		ser_yaml_newline(dt);
 		break;
-	case QUOTE_SINGLE:
-		apk_ostream_write(dt->ser.os, "'", 1);
-		apk_ostream_write_blob(dt->ser.os, scalar);
-		apk_ostream_write(dt->ser.os, "'", 1);
-		ser_yaml_newline(dt);
-		break;
 	case QUOTE_BLOCK:
-	default:
 		/* long or multiline */
 		apk_ostream_write_blob(dt->ser.os, APK_BLOB_STRLIT("|"));
 		ser_yaml_newline(dt);
@@ -169,6 +165,11 @@ static int ser_yaml_string(struct apk_serializer *ser, apk_blob_t scalar, int mu
 		}
 		dt->indent--;
 		break;
+	case QUOTE_DOUBLE:
+	default:
+		/* special characters */
+		apk_ser_write_double_quoted(&dt->ser, scalar);
+		ser_yaml_newline(dt);
 	}
 	return 0;
 }
