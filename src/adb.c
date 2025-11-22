@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <unistd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -10,6 +11,8 @@
 #include "apk_blob.h"
 #include "apk_trust.h"
 #include "apk_extract.h"
+#include "apk_process.h"
+#include "apk_context.h"
 
 static char padding_zeroes[ADB_BLOCK_ALIGNMENT] = {0};
 
@@ -1321,7 +1324,7 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 		struct adb_sign_v0 v0;
 		unsigned char buf[ADB_MAX_SIGNATURE_LEN];
 	} sig;
-	struct apk_trust_key *tkey;
+	struct apk_trust_key *tkey, *tkey_tmp;
 	apk_blob_t md;
 	size_t siglen;
 	int r;
@@ -1334,6 +1337,7 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 	r = adb_digest_adb(vfy, APK_DIGEST_SHA512, db->adb, &md);
 	if (r) return r;
 
+	// sign with all private keys
 	list_for_each_entry(tkey, &trust->private_key_list, key_node) {
 		sig.v0 = (struct adb_sign_v0) {
 			.hdr.sign_ver = 0,
@@ -1351,11 +1355,99 @@ int adb_trust_write_signatures(struct apk_trust *trust, struct adb *db, struct a
 		r = adb_c_block(os, ADB_BLOCK_SIG, APK_BLOB_PTR_LEN((char*) &sig, sizeof(sig.v0) + siglen));
 		if (r < 0) goto err;
 	}
+
+	// try signing through sign command with every trusted key
+	if (trust->ac->signcmd) {
+		bool signed_once;
+		list_for_each_entry(tkey, &trust->trusted_key_list, key_node) {
+			list_for_each_entry(tkey_tmp, &trust->trusted_key_list, key_node) {
+				if (memcmp(tkey->key.id,tkey_tmp->key.id, sizeof tkey->key.id) == 0) break;
+			}
+			// if we had the same key id - skip this signature
+			if (tkey != tkey_tmp) continue;
+
+			sig.v0 = (struct adb_sign_v0) {
+				.hdr.sign_ver = 0,
+				.hdr.hash_alg = APK_DIGEST_SHA512,
+			};
+			memcpy(sig.v0.id, tkey->key.id, sizeof(sig.v0.id));
+
+			siglen = sizeof sig.buf - sizeof sig.v0;
+
+			if ((r = adb_call_signer(trust, db->schema, &sig.v0, md, &siglen)) != 0 ) {
+				goto err;
+			}
+
+			if (siglen > 0) {
+				signed_once = 1;
+				if (apk_verify_start(&trust->dctx, APK_DIGEST_SHA512, &tkey->key) != 0 ||
+				    adb_digest_v0_signature(&trust->dctx, db->schema, &sig.v0, md) != 0 ||
+				    apk_verify(&trust->dctx, sig.v0.sig, siglen) != 0) {
+					r = -APKE_SIGNATURE_UNTRUSTED;
+					goto err;
+			}
+				if ((r = adb_c_block(os, ADB_BLOCK_SIG, APK_BLOB_PTR_LEN((char*) &sig, sizeof(sig.v0) + siglen)) != 0)) {
+					goto err;
+				}
+			}
+		}
+		if (signed_once != 1) {
+			r = -APKE_SIGNATURE_INVALID;
+			goto err;
+		}
+	}
 	return 0;
 err:
 	apk_ostream_cancel(os, r);
 	return r;
 }
+
+int adb_call_signer(struct apk_trust *trust, uint32_t schema, struct adb_sign_v0 *sig0, apk_blob_t md, size_t *siglen) {
+	struct apk_process p;
+	struct apk_out  out;
+	const char *argv0 = trust->ac->signcmd;
+	int r;
+
+	out.verbosity = 1;
+	out.progress_fd = 0;
+	out.progress_char = ".";
+	out.prog = NULL;
+	out.width = 0;
+	out.out = fmemopen(sig0->sig, *siglen, "w");
+	out.err = trust->ac->out.err;
+	out.log = NULL;
+
+	schema = htole32(schema);
+	char buf[sizeof schema + sizeof *sig0 + md.len];
+	memcpy(buf, &schema, sizeof schema);
+	memcpy(buf + sizeof schema, sig0, sizeof *sig0);
+	memcpy(buf + sizeof schema + sizeof *sig0, md.ptr, md.len);
+
+	struct apk_istream is;
+	apk_istream_from_blob(&is, APK_BLOB_BUF(buf));
+
+	r = apk_process_init(&p, argv0, &out, &is);
+	pid_t pid = apk_process_fork(&p);
+	if (pid == -1) {
+		r = -errno;
+		return r;
+	}
+	if (pid == 0) {
+		char kid[sizeof(sig0->id)*2 + 1]; // each byte encoded in 2 letters + \0
+		apk_blob_push_hexdump(&APK_BLOB_BUF(kid), APK_BLOB_BUF(sig0->id));
+		kid[sizeof(kid) - 1] = '\0';
+		const char * argv[] = { argv0 , apk_digest_alg_str(sig0->hdr.hash_alg), kid, NULL };
+		execve(argv0, (char **) argv, environ);
+	}
+	r = apk_process_run_raw(&p);
+	if (r != 0) return r;
+	if (fflush(out.out) == EOF ) return -errno;
+	*siglen = ftell(out.out);
+	if (fclose(out.out) == EOF ) return -errno;
+
+	return 0;
+}
+
 
 int adb_trust_verify_signature(struct apk_trust *trust, struct adb *db, struct adb_verify_ctx *vfy, apk_blob_t sigb)
 {

@@ -16,10 +16,12 @@ struct sign_ctx {
 
 	unsigned int reset_signatures : 1;
 	unsigned int signatures_written : 1;
+	unsigned int list_keys : 1;
 };
 
 #define ADBSIGN_OPTIONS(OPT) \
-	OPT(OPT_ADBSIGN_reset_signatures,	"reset-signatures")
+	OPT(OPT_ADBSIGN_reset_signatures,	"reset-signatures") \
+	OPT(OPT_ADBSIGN_list_keys,	"list-keys")
 
 APK_OPTIONS(adbsign_options_desc, ADBSIGN_OPTIONS);
 
@@ -31,6 +33,11 @@ static int adbsign_parse_option(void *pctx, struct apk_ctx *ac, int optch, const
 	case OPT_ADBSIGN_reset_signatures:
 		ctx->reset_signatures = 1;
 		break;
+
+	case OPT_ADBSIGN_list_keys:
+		ctx->list_keys = 1;
+		break;
+
 	default:
 		return -ENOTSUP;
 	}
@@ -79,10 +86,24 @@ static int adbsign_resign(struct sign_ctx *ctx, struct apk_istream *is, struct a
 	}
 	ctx->os = os;
 	memset(&ctx->vfy, 0, sizeof ctx->vfy);
-	r = adb_m_process(&ctx->db, is, 0, &ctx->ac->trust, NULL, process_block);
+	r = adb_m_process(&ctx->db, is, 0, apk_ctx_get_trust(ctx->ac), NULL, process_block);
 	if (r == 0) r = process_signatures(ctx);
 	adb_free(&ctx->db);
 	return apk_ostream_close_error(os, r);
+}
+
+static int adbsign_list_keys(struct apk_ctx *ac) {
+	struct apk_trust_key *tkey;
+	struct apk_out out = ac->out;
+
+	struct apk_trust *trust = apk_ctx_get_trust(ac);
+
+	list_for_each_entry(tkey, &trust->trusted_key_list, key_node) {
+		char kid[(sizeof tkey->key.id)*2]; // each byte encoded in 2 letters
+		apk_blob_push_hexdump(&APK_BLOB_BUF(kid), APK_BLOB_BUF(tkey->key.id));
+		apk_out(&out, "%s\t" BLOB_FMT, tkey->filename, BLOB_PRINTF(APK_BLOB_BUF(kid)));
+	}
+	return 0;
 }
 
 static int adbsign_main(void *pctx, struct apk_ctx *ac, struct apk_string_array *args)
@@ -92,7 +113,12 @@ static int adbsign_main(void *pctx, struct apk_ctx *ac, struct apk_string_array 
 	struct adb_compression_spec spec;
 	int r;
 
+	if (ctx->list_keys) {
+		return adbsign_list_keys(ac);
+	}
+
 	ctx->ac = ac;
+
 	apk_array_foreach_item(arg, args) {
 		struct apk_istream *is = adb_decompress(apk_istream_from_file_mmap(AT_FDCWD, arg), &spec);
 		if (ac->compspec.alg || ac->compspec.level) spec = ac->compspec;

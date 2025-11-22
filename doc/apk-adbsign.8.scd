@@ -20,3 +20,6 @@ See also *apk*(8) for additional package generation options.
 
 *--reset-signatures*
 	Remove all existing signatures.
+
+*--list-keys*
+	List trusted keys and their IDs.

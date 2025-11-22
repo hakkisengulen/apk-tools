@@ -23,6 +23,7 @@ void apk_ctx_init(struct apk_ctx *ac)
 	apk_string_array_init(&ac->script_environment);
 	apk_string_array_init(&ac->preupgrade_deps);
 	apk_trust_init(&ac->trust);
+	ac->trust.ac = ac;
 	apk_out_reset(&ac->out);
 	ac->out.out = stdout;
 	ac->out.err = stderr;
@@ -30,6 +31,7 @@ void apk_ctx_init(struct apk_ctx *ac)
 	ac->out.progress_char = "#";
 	ac->cache_max_age = 4*60*60; /* 4 hours default */
 	apk_id_cache_init(&ac->id_cache, -1);
+	ac->signcmd = NULL;
 	ac->root_fd = -1;
 	ac->legacy_info = 1;
 	ac->apknew_suffix = ".apk-new";

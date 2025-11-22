@@ -22,6 +22,7 @@ struct apk_trust {
 	struct list_head trusted_key_list;
 	struct list_head private_key_list;
 	unsigned int allow_untrusted : 1;
+	struct apk_ctx * ac;
 };
 
 void apk_trust_init(struct apk_trust *trust);

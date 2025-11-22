@@ -88,12 +88,18 @@ int apk_process_init(struct apk_process *p, const char *argv0, struct apk_out *o
 	return 0;
 }
 
-static int buf_process(struct buf *b, int fd, struct apk_out *out, const char *prefix, const char *argv0)
+static int buf_process(struct buf *b, int fd, struct apk_out *out, const char *prefix, const char *argv0, bool raw_capture)
 {
 	ssize_t n = read(fd, &b->buf[b->len], sizeof b->buf - b->len);
 	if (n <= 0) {
 		if (b->len) {
-			apk_out_fmt(out, prefix, "%s: %.*s", argv0, (int)b->len, b->buf);
+			if (raw_capture) {
+				// should not really happen
+				fwrite(b->buf, 1, (int)b->len, out->out);
+			} else {
+				apk_out_fmt(out, prefix, "%s: %.*s", argv0, (int)b->len, b->buf);
+			}
+
 			b->len = 0;
 		}
 		return 0;
@@ -101,13 +107,21 @@ static int buf_process(struct buf *b, int fd, struct apk_out *out, const char *p
 
 	b->len += n;
 
-	uint8_t *pos, *lf, *end = &b->buf[b->len];
-	for (pos = b->buf; (lf = memchr(pos, '\n', end - pos)) != NULL; pos = lf + 1) {
-		apk_out_fmt(out, prefix, "%s: %.*s", argv0, (int)(lf - pos), pos);
+	if (raw_capture) {
+		fwrite(b->buf, 1, (int)b->len, out->out);
+		b->len = 0;
+
+	} else {
+		uint8_t *pos, *lf, *end = &b->buf[b->len];
+
+		for (pos = b->buf; (lf = memchr(pos, '\n', end - pos)) != NULL; pos = lf + 1) {
+			apk_out_fmt(out, prefix, "%s: %.*s", argv0, (int)(lf - pos), pos);
+		}
+
+		b->len = end - pos;
+		memmove(b->buf, pos, b->len);
 	}
 
-	b->len = end - pos;
-	memmove(b->buf, pos, b->len);
 	return 1;
 }
 
@@ -150,7 +164,7 @@ int apk_process_spawn(struct apk_process *p, const char *path, char * const* arg
 	return -r;
 }
 
-static int apk_process_handle(struct apk_process *p, bool break_on_stdout)
+static int apk_process_handle(struct apk_process *p, bool break_on_stdout, bool raw_capture)
 {
 	struct pollfd fds[3] = {
 		{ .fd = p->pipe_stdout[0], .events = POLLIN },
@@ -161,13 +175,13 @@ static int apk_process_handle(struct apk_process *p, bool break_on_stdout)
 	while (fds[0].fd >= 0 || fds[1].fd >= 0 || fds[2].fd >= 0) {
 		if (poll(fds, ARRAY_SIZE(fds), -1) <= 0) continue;
 		if (fds[0].revents && !break_on_stdout) {
-			if (!buf_process(&p->buf_stdout, p->pipe_stdout[0], p->out, NULL, p->argv0)) {
+			if (!buf_process(&p->buf_stdout, p->pipe_stdout[0], p->out, NULL, p->argv0, raw_capture)) {
 				fds[0].fd = -1;
 				close_fd(&p->pipe_stdout[0]);
 			}
 		}
 		if (fds[1].revents) {
-			if (!buf_process(&p->buf_stderr, p->pipe_stderr[0], p->out, "", p->argv0)) {
+			if (!buf_process(&p->buf_stderr, p->pipe_stderr[0], p->out, "", p->argv0, raw_capture)) {
 				fds[1].fd = -1;
 				close_fd(&p->pipe_stderr[0]);
 			}
@@ -202,9 +216,14 @@ static int apk_process_handle(struct apk_process *p, bool break_on_stdout)
 	return apk_process_cleanup(p);
 }
 
+int apk_process_run_raw(struct apk_process *p)
+{
+	return apk_process_handle(p, false, true);
+}
+
 int apk_process_run(struct apk_process *p)
 {
-	return apk_process_handle(p, false);
+	return apk_process_handle(p, false, false);
 }
 
 int apk_process_cleanup(struct apk_process *p)
@@ -256,7 +275,7 @@ static ssize_t process_read(struct apk_istream *is, void *ptr, size_t size)
 	struct apk_process_istream *pis = container_of(is, struct apk_process_istream, is);
 	ssize_t r;
 
-	r = apk_process_handle(&pis->proc, true);
+	r = apk_process_handle(&pis->proc, true, false);
 	if (r <= 0) return process_translate_status(pis->proc.status);
 
 	r = read(pis->proc.pipe_stdout[0], ptr, size);
