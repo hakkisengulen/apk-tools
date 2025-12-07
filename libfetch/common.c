@@ -521,7 +521,7 @@ fetch_ssl(conn_t *conn, const struct url *URL, int verbose)
 		return -1;
 	}
 
-	conn->ssl_cert = SSL_get_peer_certificate(conn->ssl);
+	conn->ssl_cert = SSL_get1_peer_certificate(conn->ssl);
 	if (!conn->ssl_cert) goto err;
 
 	if (getenv("SSL_NO_VERIFY_HOSTNAME") == NULL) {
