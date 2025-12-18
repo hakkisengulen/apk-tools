@@ -73,7 +73,7 @@ LIBS_apk.so		:= -L$(obj) -lapk
 
 CFLAGS_ALL		+= -D_ATFILE_SOURCE -Iportability -Isrc
 CFLAGS_apk.o		:= -DAPK_VERSION=\"$(VERSION)\"
-CFLAGS_apk-static.o	:= -DAPK_VERSION=\"$(VERSION)\" -DOPENSSL_NO_ENGINE
+CFLAGS_apk-static.o	:= -DAPK_VERSION=\"$(VERSION)\"
 
 progs-$(STATIC)		+= apk.static
 apk.static-objs		:= $(filter-out apk.o,$(apk-objs)) apk-static.o
